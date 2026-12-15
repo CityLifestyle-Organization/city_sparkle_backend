@@ -8,7 +8,7 @@ if (!process.env.SPARKLE_JWT_SECRET) {
   process.exit(1);
 }
 
-const PORT = process.env.PORT || 5001;
+const PORT = process.env.PORT || 6001;
 
 connectDB().then(() => {
   app.listen(PORT, () => console.log(`Sparkle backend running on port ${PORT}`));

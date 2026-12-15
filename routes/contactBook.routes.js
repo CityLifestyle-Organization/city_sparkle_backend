@@ -2,15 +2,19 @@ const express = require("express");
 const router = express.Router();
 
 const SparkleEntry = require("../models/sparkleEntry.model");
-const { protect } = require("../middlewares/auth");
+const { protect } = require("../middlewares/auth.middleware");
+const authorize = require("../middlewares/authorize.middleware");
 const asyncHandler = require("../utils/asyncHandler");
 const AppError = require("../utils/AppError");
-const { listByStatus } = require("./entryList");
+const { listByStatus, exportByStatus } = require("./entryList");
 
-router.use(protect);
+router.use(protect, authorize("admin"));
 
 // Sparkle Contact Book = everyone marked "fit".
 router.get("/", asyncHandler(listByStatus("fit")));
+
+// Excel report (current search, or only ?ids=a,b,c)
+router.get("/export", asyncHandler(exportByStatus("fit", "Contact Book", "sparkle-contact-book")));
 
 // Marked Fit by mistake? Send it back to Sparkle Inquiry.
 router.patch(

@@ -1,7 +1,7 @@
 const express = require("express");
 const cors = require("cors");
 const morgan = require("morgan");
-const { UPLOAD_ROOT } = require("./middlewares/upload");
+const { UPLOAD_ROOT } = require("./config/uploadPaths");
 
 const app = express();
 app.set("trust proxy", 1);
@@ -11,8 +11,17 @@ const origins = (process.env.CORS_ORIGINS || "http://localhost:5173")
   .map((s) => s.trim())
   .filter(Boolean);
 
+// Local development: allow ANY localhost port (Vite moves to 5174/5175... when
+// 5173 is busy, which used to cause "Cannot reach the server"). In production
+// only the domains listed in CORS_ORIGINS are allowed.
+const isLocalOrigin = (o) => /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(o || "");
 const corsOptions = {
-  origin: origins,
+  origin: (origin, cb) => {
+    if (!origin) return cb(null, true); // curl / server-to-server
+    if (origins.includes(origin)) return cb(null, true);
+    if (process.env.NODE_ENV !== "production" && isLocalOrigin(origin)) return cb(null, true);
+    return cb(null, false);
+  },
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization"],
   credentials: true,
@@ -26,6 +35,11 @@ if (process.env.NODE_ENV !== "production") app.use(morgan("dev"));
 app.get("/api/health", (req, res) => res.json({ success: true, service: "sparkle-backend" }));
 
 app.use("/api/auth", require("./routes/auth.routes"));
+app.use("/api/users", require("./routes/user.routes")); // admin: Users
+app.use("/api/roles", require("./routes/role.routes")); // admin: Roles
+app.use("/api/admin", require("./routes/admin.routes")); // admin: Admins
+app.use("/api/invite-guests", require("./routes/invite.routes")); // admin: Invitation Cards + Guest Card design
+app.use("/api/public/invite-card", require("./routes/publicInviteCard.routes")); // no login: guest card page
 app.use("/api/public/sparkle", require("./routes/publicSparkle.routes")); // no login
 app.use("/api/inquiries", require("./routes/inquiry.routes")); // admin: Sparkle Inquiry
 app.use("/api/contact-book", require("./routes/contactBook.routes")); // admin: Contact Book
@@ -33,6 +47,7 @@ app.use("/api/stats", require("./routes/stats.routes"));
 
 // uploaded photos (public read, random file names)
 app.use("/uploads", express.static(UPLOAD_ROOT));
+app.use("/api/uploads", express.static(UPLOAD_ROOT)); // invitation card images sent on WhatsApp
 
 app.use((req, res) => res.status(404).json({ success: false, message: "Route not found" }));
 

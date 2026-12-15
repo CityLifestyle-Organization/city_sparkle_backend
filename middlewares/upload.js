@@ -4,7 +4,7 @@ const crypto = require("crypto");
 const multer = require("multer");
 const AppError = require("../utils/AppError");
 
-const UPLOAD_ROOT = path.resolve(process.env.UPLOAD_DIR || path.join(__dirname, "..", "uploads"));
+const { UPLOAD_ROOT } = require("../config/uploadPaths");
 const SPARKLE_DIR = path.join(UPLOAD_ROOT, "sparkle");
 fs.mkdirSync(SPARKLE_DIR, { recursive: true });
 
