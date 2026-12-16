@@ -40,6 +40,8 @@ app.use("/api/roles", require("./routes/role.routes")); // admin: Roles
 app.use("/api/admin", require("./routes/admin.routes")); // admin: Admins
 app.use("/api/events", require("./routes/event.routes")); // admin: Events (invitation card message / template)
 app.use("/api/invite-guests", require("./routes/invite.routes")); // admin: Invitation Cards + Guest Card design
+app.use("/api/invite-qr", require("./routes/inviteQr.routes")); // admin: Invitation QR Cards (card + unique QR on WhatsApp)
+app.use("/api/invite-scan", require("./routes/inviteScan.routes")); // gate scanner: verify / check-in / undo + scanned list
 app.use("/api/public/invite-card", require("./routes/publicInviteCard.routes")); // no login: guest card page
 app.use("/api/public/sparkle", require("./routes/publicSparkle.routes")); // no login
 app.use("/api/inquiries", require("./routes/inquiry.routes")); // admin: Sparkle Inquiry
