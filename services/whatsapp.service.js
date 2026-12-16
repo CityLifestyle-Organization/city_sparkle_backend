@@ -98,6 +98,9 @@ if (!response.ok) {
   );
 }
 
+  // Delivery debugging: what Chatbox answered for this message (no API key in here).
+  console.log("[chatbox]", payload.to, payload.template?.name || payload.type, JSON.stringify(data));
+
   return data;
 };
 
