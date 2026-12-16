@@ -5,7 +5,7 @@ const mongoose = require("mongoose");
  *
  *   status = "pending"  -> shows in  Sparkle Inquiry
  *   status = "fit"      -> shows in  Contact Book        (admin marked Fit)
- *   status = "unfit"    -> shows NOWHERE in the panel    (admin marked Unfit)
+ *   status = "unfit"    -> shows in  Sparkle Inquiry > Unfit tab (can be marked Fit later)
  *
  * Nothing is physically deleted when marked Unfit (kept for safety / duplicate check).
  */

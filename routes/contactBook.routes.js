@@ -18,6 +18,12 @@ router.get("/", asyncHandler(async (req, res) => {
   res.json({ success: true, ...result });
 }));
 
+// Dropdown values for the Category / Reference filters
+router.get("/filters", asyncHandler(async (req, res) => {
+  const data = await contactBook.filterOptions();
+  res.json({ success: true, data });
+}));
+
 // Excel report (current search / source, or only ?ids=a,b,c)
 router.get("/export", asyncHandler(async (req, res) => {
   const wb = await contactBook.exportRows(req.query);

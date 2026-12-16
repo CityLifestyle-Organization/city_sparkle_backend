@@ -271,8 +271,24 @@ const buildFilter = (q = {}, withSource = true) => {
     .map((x) => x.trim())
     .filter((x) => /^[a-f\d]{24}$/i.test(x));
   if (ids.length) filter._id = { $in: ids };
+  // Company category / reference filters (same as the other apps' Contact Book).
+  const category = text(q.category);
+  if (category) filter.companyCategory = category;
+  const reference = text(q.reference);
+  if (reference) filter.references = reference;
   if (withSource && ALL_TAGS.includes(q.source)) filter.tags = q.source;
   return filter;
+};
+
+// Values for the "All Company Categories" / "All References" dropdowns.
+const filterOptions = async () => {
+  await ensureFresh();
+  const [categories, references] = await Promise.all([
+    ContactBookRow.distinct("companyCategory", { companyCategory: { $ne: "" } }),
+    ContactBookRow.distinct("references", { references: { $ne: "" } }),
+  ]);
+  const sort = (a) => a.map(text).filter(Boolean).sort((x, y) => x.localeCompare(y, "en", { sensitivity: "base" }));
+  return { categories: sort(categories), references: sort(references) };
 };
 
 const list = async (q = {}) => {
@@ -350,4 +366,4 @@ const exportRows = async (q = {}) => {
   return wb;
 };
 
-module.exports = { list, exportRows, syncOwn, syncRemote, invalidateOwn, ensureFresh, ALL_TAGS };
+module.exports = { list, exportRows, filterOptions, syncOwn, syncRemote, invalidateOwn, ensureFresh, ALL_TAGS };
