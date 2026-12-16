@@ -66,7 +66,9 @@ router.post("/", limiter, (req, res, next) => {
       if (!references.length) errors.references = "At least one Reference is required.";
 
       const instagramId = toInstagramUsername(b.instagramId);
-      if (instagramId === null) errors.instagramId = "Enter a valid Instagram profile link or username.";
+      // Instagram is COMPULSORY.
+      if (instagramId === "") errors.instagramId = "Instagram Link is required.";
+      else if (instagramId === null) errors.instagramId = "Enter a valid Instagram profile link or username.";
 
       const email = String(b.email || "").trim().toLowerCase();
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = "Enter a valid email address.";
