@@ -353,8 +353,13 @@ const processOne = async (id, template) => {
     guest.cardPublicId = saved.public_id;
   } catch (err) {
     guest.status = "failed";
-    const base = String(err?.message || "Failed to send").slice(0, 150);
-    guest.error = err?.cardUrl ? `Card URL: ${err.cardUrl} | ${base}` : base;
+    let base = String(err?.message || "Failed to send").slice(0, 600);
+    // 132000 = our variable count differs from the approved template's.
+    if (base.includes("132000")) {
+      const sent = buildBodyParams(guest, template).length;
+      base = `Template "${template.name}" (${template.language}): variable count mismatch, ${sent} sent. ${base}`;
+    }
+    guest.error = err?.cardUrl ? `${base} | Card URL: ${err.cardUrl}` : base;
     if (err?.cardUrl) guest.cardUrl = err.cardUrl;
   }
 
