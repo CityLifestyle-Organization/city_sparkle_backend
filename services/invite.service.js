@@ -9,6 +9,9 @@ const uploadToLocal = require("../utils/localUpload.util");
 const whatsappService = require("./whatsapp.service");
 const cardService = require("./inviteCard.service");
 const { generateCard } = cardService;
+const { getDefaultEvent } = require("../utils/defaultEvent");
+const { resolveWaVars, DEFAULT_INVITE_CARD_VARS } = require("../utils/waTemplateVars");
+const { buildEventVarMap, getEventTemplate } = require("../utils/eventWaVars");
 
 const NAME_HEADERS = ["name", "fullname", "guestname"];
 const MOBILE_HEADERS = ["mobile", "mobilenumber", "whatsapp", "whatsappnumber", "phone", "number"];
@@ -231,8 +234,24 @@ const getEnvTemplate = () => {
   };
 };
 
-// Sparkle has no events: the template always comes from the backend .env.
-const getTemplate = async () => getEnvTemplate();
+// The card message of the CURRENT ACTIVE EVENT (Events -> Create / Edit Event -> "Invitation
+// card message") wins - no .env change and no restart needed for a new event. Blank = .env.
+// The event template is an image-header (card) template; {{1}}, {{2}} ... follow the
+// variables listed on the event (blank = {{1}} guest name only).
+const getTemplate = async () => {
+  let event = null;
+  try {
+    event = await getDefaultEvent();
+  } catch (error) {
+    console.error("Invite card: could not read the active event:", error?.message || error);
+  }
+
+  const own = event ? getEventTemplate(event, "InviteCard") : null;
+  if (own) {
+    return { name: own.name, language: own.language, textOnly: false, event };
+  }
+  return getEnvTemplate();
+};
 
 // WhatsApp rejects a body variable that is empty, has newlines/tabs, or has
 // 4+ consecutive spaces. Always send a clean, non-empty name.
@@ -244,7 +263,14 @@ const cleanTemplateName = (name) =>
     .slice(0, 60) || "Guest";
 
 // {{1}} = guest name (same for both modes).
-const buildBodyParams = (guest) => [cleanTemplateName(guest.name)];
+const buildBodyParams = (guest, template) =>
+  template && template.event
+    ? resolveWaVars(
+        template.event.waInviteCardVars,
+        DEFAULT_INVITE_CARD_VARS,
+        buildEventVarMap({ event: template.event, name: cleanTemplateName(guest.name) })
+      )
+    : [cleanTemplateName(guest.name)];
 
 const sendOne = async (guest, template) => {
   // TEXT mode: no card, no image upload - just the approved text template.
@@ -410,10 +436,21 @@ module.exports = {
   resetStuck,
   remove,
   generateCard,
-  designInfo: async (...args) => ({
-    ...(await cardService.designInfo(...args)),
-    textMode: isTextMode(),
-  }),
+  designInfo: async (...args) => {
+    const info = { ...(await cardService.designInfo(...args)), textMode: isTextMode() };
+    // Which event / template the next "Send" will use (shown on the Invitation Cards page).
+    try {
+      const event = await getDefaultEvent();
+      const own = event ? getEventTemplate(event, "InviteCard") : null;
+      info.activeEvent = event ? { _id: event._id, title: event.title } : null;
+      info.eventTemplate = own ? { name: own.name, language: own.language } : null;
+      if (own) info.textMode = false;
+    } catch (error) {
+      info.activeEvent = null;
+      info.eventTemplate = null;
+    }
+    return info;
+  },
   saveDesign: cardService.saveDesign,
   saveNameStyle: cardService.saveNameStyle,
   savePhotoBox: cardService.savePhotoBox,

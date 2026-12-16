@@ -38,6 +38,7 @@ app.use("/api/auth", require("./routes/auth.routes"));
 app.use("/api/users", require("./routes/user.routes")); // admin: Users
 app.use("/api/roles", require("./routes/role.routes")); // admin: Roles
 app.use("/api/admin", require("./routes/admin.routes")); // admin: Admins
+app.use("/api/events", require("./routes/event.routes")); // admin: Events (invitation card message / template)
 app.use("/api/invite-guests", require("./routes/invite.routes")); // admin: Invitation Cards + Guest Card design
 app.use("/api/public/invite-card", require("./routes/publicInviteCard.routes")); // no login: guest card page
 app.use("/api/public/sparkle", require("./routes/publicSparkle.routes")); // no login
