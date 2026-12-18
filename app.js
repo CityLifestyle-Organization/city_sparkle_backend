@@ -46,6 +46,7 @@ app.use("/api/public/invite-card", require("./routes/publicInviteCard.routes"));
 app.use("/api/public/sparkle", require("./routes/publicSparkle.routes")); // no login
 app.use("/api/sparkle-form", require("./routes/sparkleForm.routes")); // admin: open / close the public form
 app.use("/api/inquiries", require("./routes/inquiry.routes")); // admin: Sparkle Inquiry
+app.use("/api/company-categories", require("./routes/companyCategory.routes")); // admin: Company Category
 app.use("/api/contact-book", require("./routes/contactBook.routes")); // admin: Contact Book
 app.use("/api/stats", require("./routes/stats.routes"));
 

@@ -6,8 +6,8 @@ const SparkleSetting = require("../models/sparkleSetting.model");
 const rateLimit = require("../middlewares/rateLimit");
 const { photoUpload, removeFile } = require("../middlewares/upload");
 const AppError = require("../utils/AppError");
+const companyCategoryService = require("../services/companyCategory.service");
 const {
-  CATEGORIES,
   toLocalMobile,
   toInstagramUsername,
   toReferenceList,
@@ -53,7 +53,15 @@ const formOpenGuard = async (req, res, next) => {
   }
 };
 
-router.get("/categories", (req, res) => res.json({ success: true, data: CATEGORIES }));
+// Dropdown = Company Categories added by the admin in the panel (Company Category page).
+router.get("/categories", async (req, res, next) => {
+  try {
+    const data = await companyCategoryService.getPublicCategories();
+    res.set("Cache-Control", "no-store").json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+});
 
 router.post("/", limiter, formOpenGuard, (req, res, next) => {
   photoUpload(req, res, async (uploadErr) => {
@@ -82,9 +90,14 @@ router.post("/", limiter, formOpenGuard, (req, res, next) => {
       const area = String(b.area || "").trim();
       if (!area) errors.area = "Area is required.";
 
-      const companyCategory = String(b.companyCategory || "").trim();
+      let companyCategory = String(b.companyCategory || "").trim();
       if (!companyCategory) errors.companyCategory = "Company Category is required.";
-      else if (!CATEGORIES.includes(companyCategory)) errors.companyCategory = "Please choose a valid Company Category.";
+      else {
+        const allowed = await companyCategoryService.getPublicCategories();
+        const match = allowed.find((n) => n.toLowerCase() === companyCategory.toLowerCase());
+        if (!match) errors.companyCategory = "Please choose a valid Company Category.";
+        else companyCategory = match; // saved with the admin's exact spelling
+      }
 
       let refsInput = b.references;
       if (typeof refsInput === "string") {
