@@ -251,6 +251,19 @@ const connected = () => {
 
 const SORTABLE = ["fullName", "whatsappNumber", "companyCategory", "area", "createdAt", "decidedAt"];
 
+// Alphabet order that ignores capital / small letters. Default = Full Name A -> Z.
+const COLLATION = { locale: "en", strength: 2 };
+const sortSpec = (q = {}) => {
+  const sortBy = SORTABLE.includes(q.sortBy) ? q.sortBy : "fullName";
+  const textual = ["fullName", "whatsappNumber", "companyCategory", "area"].includes(sortBy);
+  const asked = String(q.sortOrder || "").toLowerCase();
+  const dir = asked === "asc" ? 1 : asked === "desc" ? -1 : textual ? 1 : -1;
+  const sort = { [sortBy]: dir };
+  if (sortBy !== "fullName") sort.fullName = 1;
+  sort.whatsappNumber = 1;
+  return sort;
+};
+
 const buildFilter = (q = {}, withSource = true) => {
   const filter = {};
   const search = text(q.search);
@@ -297,12 +310,9 @@ const list = async (q = {}) => {
   const page = Math.max(parseInt(q.page, 10) || 1, 1);
   const limitRaw = parseInt(q.limit, 10);
   const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 1000) : 10;
-  const sortBy = SORTABLE.includes(q.sortBy) ? q.sortBy : "decidedAt";
-  const sortOrder = q.sortOrder === "asc" ? 1 : -1;
-
   const filter = buildFilter(q);
   const [data, total, perTag, all] = await Promise.all([
-    ContactBookRow.find(filter).sort({ [sortBy]: sortOrder, _id: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+    ContactBookRow.find(filter).sort(sortSpec(q)).collation(COLLATION).skip((page - 1) * limit).limit(limit).lean(),
     ContactBookRow.countDocuments(filter),
     ContactBookRow.aggregate([{ $match: buildFilter(q, false) }, { $unwind: "$tags" }, { $group: { _id: "$tags", n: { $sum: 1 } } }]),
     ContactBookRow.countDocuments(buildFilter(q, false)),
@@ -323,47 +333,33 @@ const list = async (q = {}) => {
   };
 };
 
+// CSV text of the current filters (or only ?ids=a,b,c), same order as the screen (Full Name A -> Z by default).
+const csvCell = (value) => `"${String(value ?? "").replace(/"/g, '""')}"`;
+
 const exportRows = async (q = {}) => {
   await ensureFresh();
-  const ExcelJS = require("exceljs");
-  const rows = await ContactBookRow.find(buildFilter(q)).sort({ decidedAt: -1, _id: -1 }).limit(50000).lean();
+  const rows = await ContactBookRow.find(buildFilter(q)).sort(sortSpec(q)).collation(COLLATION).limit(50000).lean();
 
-  const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet("Contact Book");
-  ws.columns = [
-    { header: "Sr No", key: "sr", width: 7 },
-    { header: "Full Name", key: "fullName", width: 26 },
-    { header: "Instagram", key: "instagram", width: 34 },
-    { header: "Source", key: "source", width: 24 },
-    { header: "WhatsApp Number", key: "whatsappNumber", width: 18 },
-    { header: "Company", key: "companyName", width: 26 },
-    { header: "Designation", key: "designation", width: 20 },
-    { header: "Category", key: "companyCategory", width: 22 },
-    { header: "Area", key: "area", width: 18 },
-    { header: "Address", key: "address", width: 34 },
-    { header: "Email", key: "email", width: 28 },
-    { header: "References", key: "references", width: 28 },
+  const header = [
+    "Sr No", "Full Name", "Instagram", "Source", "WhatsApp Number", "Company",
+    "Designation", "Category", "Area", "Address", "Email", "References",
   ];
-  ws.getRow(1).font = { bold: true };
-  ws.views = [{ state: "frozen", ySplit: 1 }];
-  rows.forEach((r, i) =>
-    ws.addRow({
-      sr: i + 1,
-      fullName: r.fullName,
-      instagram: r.instagramId ? `https://instagram.com/${r.instagramId}` : "",
-      source: (r.tags || []).map((t) => LABEL[t] || t).join(", "),
-      whatsappNumber: String(r.whatsappNumber || ""),
-      companyName: r.companyName,
-      designation: r.designation,
-      companyCategory: r.companyCategory,
-      area: r.area,
-      address: r.address,
-      email: r.email,
-      references: (r.references || []).join(", "),
-    })
-  );
-  ws.getColumn("whatsappNumber").numFmt = "@";
-  return wb;
+  const body = rows.map((r, i) => [
+    i + 1,
+    r.fullName,
+    r.instagramId ? `https://instagram.com/${r.instagramId}` : "",
+    (r.tags || []).map((t) => LABEL[t] || t).join(", "),
+    r.whatsappNumber,
+    r.companyName,
+    r.designation,
+    r.companyCategory,
+    r.area,
+    r.address,
+    r.email,
+    (r.references || []).join(" & "),
+  ]);
+  // BOM first, so Excel shows Gujarati / Hindi names correctly.
+  return "\uFEFF" + [header, ...body].map((r) => r.map(csvCell).join(",")).join("\r\n");
 };
 
 module.exports = { list, exportRows, filterOptions, syncOwn, syncRemote, invalidateOwn, ensureFresh, ALL_TAGS };

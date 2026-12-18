@@ -4,6 +4,26 @@ const { escapeRegex } = require("../utils/validators");
 
 const SORTABLE = ["fullName", "whatsappNumber", "companyCategory", "area", "createdAt", "decidedAt"];
 
+// Alphabet order that ignores capital / small letters.
+const COLLATION = { locale: "en", strength: 2 };
+
+const csvCell = (value) => `"${String(value ?? "").replace(/"/g, '""')}"`;
+const toCsv = (header, rows) => "\uFEFF" + [header, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n");
+
+// Same order for the list and the CSV. Contact Book (status "fit") = Full Name A -> Z by default;
+// Sparkle Inquiry keeps newest first. A clicked column heading always wins.
+const sortSpec = (status, q = {}) => {
+  const byName = status === "fit";
+  const sortBy = SORTABLE.includes(q.sortBy) ? q.sortBy : byName ? "fullName" : "createdAt";
+  const textual = ["fullName", "whatsappNumber", "companyCategory", "area"].includes(sortBy);
+  const asked = String(q.sortOrder || "").toLowerCase();
+  const dir = asked === "asc" ? 1 : asked === "desc" ? -1 : textual ? 1 : -1;
+  const sort = { [sortBy]: dir };
+  if (sortBy !== "fullName") sort.fullName = 1;
+  sort.whatsappNumber = 1;
+  return sort;
+};
+
 // status + search box (+ optional comma separated ids = only the selected rows)
 const buildQuery = (status, q = {}) => {
   const query = { status, isDeleted: { $ne: true } };
@@ -34,11 +54,8 @@ const listByStatus = (status) => async (req, res) => {
 
   const query = buildQuery(status, req.query);
 
-  const sortBy = SORTABLE.includes(req.query.sortBy) ? req.query.sortBy : status === "fit" ? "decidedAt" : "createdAt";
-  const sortOrder = req.query.sortOrder === "asc" ? 1 : -1;
-
   const [data, total] = await Promise.all([
-    SparkleEntry.find(query).sort({ [sortBy]: sortOrder, _id: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+    SparkleEntry.find(query).sort(sortSpec(status, req.query)).collation(COLLATION).skip((page - 1) * limit).limit(limit).lean(),
     SparkleEntry.countDocuments(query),
   ]);
 
@@ -49,62 +66,42 @@ const listByStatus = (status) => async (req, res) => {
   });
 };
 
-// GET /export  -> Excel file of everything matching the search (or only ?ids=a,b,c)
+// GET /export  -> CSV of everything matching the search (or only ?ids=a,b,c), same order as the screen
 const exportByStatus = (status, sheetName, fileBase) => async (req, res) => {
-  const ExcelJS = require("exceljs");
   const rows = await SparkleEntry.find(buildQuery(status, req.query))
-    .sort({ [status === "fit" ? "decidedAt" : "createdAt"]: -1, _id: -1 })
+    .sort(sortSpec(status, req.query))
+    .collation(COLLATION)
     .limit(50000)
     .lean();
 
-  const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet(sheetName);
-  ws.columns = [
-    { header: "Sr No", key: "sr", width: 7 },
-    { header: "Full Name", key: "fullName", width: 26 },
-    { header: "WhatsApp Number", key: "whatsappNumber", width: 18 },
-    { header: "Company", key: "companyName", width: 26 },
-    { header: "Designation", key: "designation", width: 20 },
-    { header: "Category", key: "companyCategory", width: 22 },
-    { header: "Area", key: "area", width: 18 },
-    { header: "Address", key: "address", width: 34 },
-    { header: "Email", key: "email", width: 28 },
-    { header: "Instagram", key: "instagramId", width: 22 },
-    { header: "References", key: "references", width: 28 },
-    { header: status === "fit" ? "Added On" : "Submitted On", key: "date", width: 20 },
-  ];
-  ws.getRow(1).font = { bold: true };
-  ws.views = [{ state: "frozen", ySplit: 1 }];
-
   const fmt = (d) =>
     d ? new Date(d).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", hour12: true }) : "";
-  rows.forEach((r, i) => {
-    ws.addRow({
-      sr: i + 1,
-      fullName: r.fullName,
-      // keep as text so Excel never turns 99xxxx into 9.9E+09
-      whatsappNumber: String(r.whatsappNumber || ""),
-      companyName: r.companyName,
-      designation: r.designation,
-      companyCategory: r.companyCategory,
-      area: r.area,
-      address: r.address,
-      email: r.email,
-      instagramId: r.instagramId,
-      references: (r.references || []).join(", "),
-      date: fmt(status === "fit" ? r.decidedAt : r.createdAt),
-    });
-  });
-  ws.getColumn("whatsappNumber").numFmt = "@";
+  const header = [
+    "Sr No", "Full Name", "WhatsApp Number", "Company", "Designation", "Category",
+    "Area", "Address", "Email", "Instagram", "References", status === "fit" ? "Added On" : "Submitted On",
+  ];
+  const body = rows.map((r, i) => [
+    i + 1,
+    r.fullName,
+    r.whatsappNumber,
+    r.companyName,
+    r.designation,
+    r.companyCategory,
+    r.area,
+    r.address,
+    r.email,
+    r.instagramId,
+    (r.references || []).join(" & "),
+    fmt(status === "fit" ? r.decidedAt : r.createdAt),
+  ]);
 
   const stamp = new Date().toISOString().slice(0, 10);
   res.set({
-    "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    "Content-Disposition": `attachment; filename="${fileBase}-${stamp}.xlsx"`,
+    "Content-Type": "text/csv; charset=utf-8",
+    "Content-Disposition": `attachment; filename="${fileBase}-${stamp}.csv"`,
     "Cache-Control": "no-store",
   });
-  await wb.xlsx.write(res);
-  res.end();
+  res.send(toCsv(header, body));
 };
 
 module.exports = { listByStatus, exportByStatus };

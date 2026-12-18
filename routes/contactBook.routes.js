@@ -24,17 +24,16 @@ router.get("/filters", asyncHandler(async (req, res) => {
   res.json({ success: true, data });
 }));
 
-// Excel report (current search / source, or only ?ids=a,b,c)
+// CSV report (current search / source / sort, or only ?ids=a,b,c)
 router.get("/export", asyncHandler(async (req, res) => {
-  const wb = await contactBook.exportRows(req.query);
+  const csv = await contactBook.exportRows(req.query);
   const stamp = new Date().toISOString().slice(0, 10);
   res.set({
-    "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    "Content-Disposition": `attachment; filename="contact-book-${stamp}.xlsx"`,
+    "Content-Type": "text/csv; charset=utf-8",
+    "Content-Disposition": `attachment; filename="contact-book-${stamp}.csv"`,
     "Cache-Control": "no-store",
   });
-  await wb.xlsx.write(res);
-  res.end();
+  res.send(csv);
 }));
 
 // The row must be a Sparkle contact (tag "sparkle"); the other apps' contacts are read-only here.
