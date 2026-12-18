@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 
 const SparkleEntry = require("../models/sparkleEntry.model");
+const SparkleSetting = require("../models/sparkleSetting.model");
 const rateLimit = require("../middlewares/rateLimit");
 const { photoUpload, removeFile } = require("../middlewares/upload");
 const AppError = require("../utils/AppError");
@@ -20,9 +21,41 @@ const limiter = rateLimit({
   max: parseInt(process.env.PUBLIC_SPARKLE_LIMIT_PER_HOUR, 10) || 100,
 });
 
+// Admin can close the form (Sparkle Inquiry page -> Form open / closed switch).
+const CLOSED_TEXT = "This form is currently closed. Please check back later.";
+const readFormState = async () => {
+  const doc = await SparkleSetting.findOne({ key: "form" }).lean();
+  return {
+    open: doc ? doc.formOpen !== false : true,
+    message: doc?.closedMessage || CLOSED_TEXT,
+  };
+};
+
+router.get("/status", async (req, res, next) => {
+  try {
+    const state = await readFormState();
+    res.set("Cache-Control", "no-store").json({ success: true, data: state });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Runs BEFORE the photo upload so nothing is stored while the form is closed.
+const formOpenGuard = async (req, res, next) => {
+  try {
+    const state = await readFormState();
+    if (!state.open) {
+      return res.status(403).json({ success: false, closed: true, message: state.message });
+    }
+    next();
+  } catch (err) {
+    next(err);
+  }
+};
+
 router.get("/categories", (req, res) => res.json({ success: true, data: CATEGORIES }));
 
-router.post("/", limiter, (req, res, next) => {
+router.post("/", limiter, formOpenGuard, (req, res, next) => {
   photoUpload(req, res, async (uploadErr) => {
     try {
       if (uploadErr) {
