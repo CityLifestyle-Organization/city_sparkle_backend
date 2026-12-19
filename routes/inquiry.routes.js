@@ -6,7 +6,7 @@ const { protect } = require("../middlewares/auth.middleware");
 const authorize = require("../middlewares/authorize.middleware");
 const asyncHandler = require("../utils/asyncHandler");
 const AppError = require("../utils/AppError");
-const { listByStatus, exportByStatus } = require("./entryList");
+const { listByStatus, exportByStatus, filterOptionsByStatus } = require("./entryList");
 const contactBook = require("../services/contactBook.service");
 
 router.use(protect, authorize("admin"));
@@ -19,6 +19,9 @@ const statusOf = (req) => (req.query.status === "unfit" ? "unfit" : "pending");
 const fromStatus = (decision) => (decision === "fit" ? { $in: ["pending", "unfit"] } : "pending");
 
 router.get("/", asyncHandler((req, res) => listByStatus(statusOf(req))(req, res)));
+
+// Dropdown values for the Category / Reference filters of the current tab
+router.get("/filters", asyncHandler((req, res) => filterOptionsByStatus(statusOf(req))(req, res)));
 
 // Excel report (current search, or only ?ids=a,b,c)
 router.get(

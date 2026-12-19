@@ -24,6 +24,8 @@ const sortSpec = (status, q = {}) => {
   return sort;
 };
 
+const splitMulti = (v) => String(v || "").split("||").map((x) => x.trim()).filter(Boolean);
+
 // status + search box (+ optional comma separated ids = only the selected rows)
 const buildQuery = (status, q = {}) => {
   const query = { status, isDeleted: { $ne: true } };
@@ -39,6 +41,11 @@ const buildQuery = (status, q = {}) => {
       { references: re },
     ];
   }
+  // Company Category / Reference filters: several values at once, joined with "||" (any of them matches).
+  const cats = splitMulti(q.category);
+  if (cats.length) query.companyCategory = { $in: cats };
+  const refs = splitMulti(q.reference);
+  if (refs.length) query.references = { $in: refs };
   const ids = String(q.ids || "")
     .split(",")
     .map((x) => x.trim())
@@ -104,4 +111,16 @@ const exportByStatus = (status, sheetName, fileBase) => async (req, res) => {
   res.send(toCsv(header, body));
 };
 
-module.exports = { listByStatus, exportByStatus };
+// Values for the "All Company Categories" / "All References" filters of one inquiry tab.
+const filterOptionsByStatus = (status) => async (req, res) => {
+  const base = { status, isDeleted: { $ne: true } };
+  const [categories, references] = await Promise.all([
+    SparkleEntry.distinct("companyCategory", { ...base, companyCategory: { $ne: "" } }),
+    SparkleEntry.distinct("references", { ...base, references: { $ne: "" } }),
+  ]);
+  const sort = (a) =>
+    a.map((x) => String(x || "").trim()).filter(Boolean).sort((x, y) => x.localeCompare(y, "en", { sensitivity: "base" }));
+  res.json({ success: true, data: { categories: sort(categories), references: sort(references) } });
+};
+
+module.exports = { listByStatus, exportByStatus, filterOptionsByStatus };

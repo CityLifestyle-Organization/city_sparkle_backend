@@ -285,10 +285,12 @@ const buildFilter = (q = {}, withSource = true) => {
     .filter((x) => /^[a-f\d]{24}$/i.test(x));
   if (ids.length) filter._id = { $in: ids };
   // Company category / reference filters (same as the other apps' Contact Book).
-  const category = text(q.category);
-  if (category) filter.companyCategory = category;
-  const reference = text(q.reference);
-  if (reference) filter.references = reference;
+  // Several values at once, joined with "||" (any of them matches).
+  const multi = (v) => String(v || "").split("||").map(text).filter(Boolean);
+  const cats = multi(q.category);
+  if (cats.length) filter.companyCategory = { $in: cats };
+  const refs = multi(q.reference);
+  if (refs.length) filter.references = { $in: refs };
   if (withSource && ALL_TAGS.includes(q.source)) filter.tags = q.source;
   return filter;
 };
